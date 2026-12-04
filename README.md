@@ -63,7 +63,7 @@ uv venv --python 3.12 && uv pip install -e ".[dev]"
 - Upload is not atomic: if Redis fails midway through a multi-file request, earlier files stay queued and the client gets a 500 without their ids.
 - A Redis error while acknowledging a job aborts that polling step; the remaining jobs are retried after `CLAIM_IDLE_MS`.
 - Not implemented: a Docker service for the frontend, an Ingress and Redis persistence in Kubernetes.
-- The Kubernetes manifests are checked by tests, `kubectl kustomize` and a client dry-run only; they have not been applied to a real cluster.
+- The Kubernetes manifests run on a local Docker Desktop cluster using the `local` overlay (pods reach Running). The GHCR image path (`k8s/base`) has not been pulled successfully yet because the package is private.
 - The frontend has unit and component tests but has not been checked in a browser at phone, tablet and desktop widths.
 - Verified on Docker Compose with a real Gemini key and real Redis: a 2-page PDF reached `completed` with pages and a summary through the `pypdf`, `gemini` and `openai` parsers. GitHub Actions (lint, types, tests, image build and push to GHCR) passes on `main`.
 - Summaries are LLM output and can include details absent from the source (one summary named a skill the document does not list).
