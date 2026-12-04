@@ -5,7 +5,8 @@ import yaml
 
 from app.shared.settings import Settings
 
-K8S = Path(__file__).resolve().parent.parent / "k8s"
+K8S = Path(__file__).resolve().parent.parent / "k8s" / "base"
+OVERLAYS = K8S.parent / "overlays"
 FILES = ["configmap.yaml", "redis.yaml", "api.yaml", "worker.yaml"]
 
 
@@ -75,3 +76,12 @@ def test_every_container_declares_resources() -> None:
 def test_pods_do_not_escalate_privileges() -> None:
     for name in ("api", "worker"):
         assert container(name)["securityContext"]["allowPrivilegeEscalation"] is False
+
+
+def test_local_overlay_uses_a_locally_built_image_that_is_never_pulled_as_latest() -> None:
+    overlay = yaml.safe_load((OVERLAYS / "local" / "kustomization.yaml").read_text())
+    assert overlay["resources"] == ["../../base"]
+    image = overlay["images"][0]
+    assert image["newName"] == "docproc"
+    # Kubernetes pulls ":latest" always, which would bypass the local image.
+    assert image["newTag"] not in ("", "latest")

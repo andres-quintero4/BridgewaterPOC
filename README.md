@@ -26,16 +26,16 @@ curl http://localhost:8000/health ; curl http://localhost:8000/ready
 Parsers: `pypdf` (text), `gemini` (Markdown) and `openai` (Markdown, only when `OPENAI_API_KEY` is set; otherwise rejected with 400). Summaries always use Gemini. Statuses: `queued` -> `processing` -> `completed` | `failed`.
 
 ## Kubernetes
-Plain manifests in `k8s/` (namespace `docproc`: Redis, 2 API pods, 2 worker pods, ConfigMap). The image is the one CI pushes to GHCR; edit `k8s/kustomization.yaml` if your registry path differs.
+Plain manifests in `k8s/base` (namespace `docproc`: Redis, 2 API pods, 2 worker pods, ConfigMap). The image is the one CI pushes to GHCR; edit `k8s/base/kustomization.yaml` if your registry path differs.
 ```
-kubectl apply -f k8s/namespace.yaml
+kubectl apply -f k8s/base/namespace.yaml
 kubectl -n docproc create secret generic docproc-secrets \
   --from-literal=GEMINI_API_KEY=... [--from-literal=OPENAI_API_KEY=...]
-kubectl apply -k k8s
+kubectl apply -k k8s/base
 kubectl -n docproc port-forward svc/api 8000:80
 kubectl -n docproc scale deployment/worker --replicas=5
 ```
-If the GHCR package is private, add an `imagePullSecret`. Redis has no persistent volume (data is lost on restart); use a managed Redis or a StatefulSet for production. There is no Ingress.
+If the GHCR package is private, either make it public or add an `imagePullSecret`. To skip the registry on a local cluster: `docker build -t docproc:local . && kubectl apply -k k8s/overlays/local`. Redis has no persistent volume (data is lost on restart); use a managed Redis or a StatefulSet for production. There is no Ingress.
 
 ## Frontend (React + Vite + TypeScript, Node 20+)
 ```
