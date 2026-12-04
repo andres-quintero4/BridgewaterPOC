@@ -25,6 +25,14 @@ curl http://localhost:8000/health ; curl http://localhost:8000/ready
 ```
 Parsers: `pypdf` (text), `gemini` (Markdown) and `openai` (Markdown, only when `OPENAI_API_KEY` is set; otherwise rejected with 400). Summaries always use Gemini. Statuses: `queued` -> `processing` -> `completed` | `failed`.
 
+## Frontend (React + Vite + TypeScript, Node 20+)
+```
+docker compose up --build             # API on :8000
+cd frontend && npm install && npm run dev    # UI on http://localhost:5173 (proxies /api to :8000)
+npm test && npm run build
+```
+Responsive (phone to desktop), light/dark, keyboard accessible. The API has no list endpoint, so the UI remembers uploaded ids in `localStorage`. Not served by Docker Compose; it runs with the Vite dev server.
+
 ## Develop (Python 3.12+)
 ```
 uv venv --python 3.12 && uv pip install -e ".[dev]"
@@ -42,6 +50,7 @@ uv venv --python 3.12 && uv pip install -e ".[dev]"
 - No heartbeat: a job that outlives `CLAIM_IDLE_MS` despite the timeout (for example a stalled event loop) could be processed twice, and writes are not conditional on status.
 - Upload is not atomic: if Redis fails midway through a multi-file request, earlier files stay queued and the client gets a 500 without their ids.
 - A Redis error while acknowledging a job aborts that polling step; the remaining jobs are retried after `CLAIM_IDLE_MS`.
-- Not implemented: frontend, Kubernetes manifests.
+- Not implemented: Kubernetes manifests, a Docker service for the frontend.
+- The frontend has unit and component tests but has not been checked in a browser at phone, tablet and desktop widths.
 - Verified on Docker Compose with a real Gemini key and real Redis: a 2-page PDF reached `completed` with pages and a summary through the `pypdf`, `gemini` and `openai` parsers. GitHub Actions (lint, types, tests, image build and push to GHCR) passes on `main`.
 - Summaries are LLM output and can include details absent from the source (one summary named a skill the document does not list).
