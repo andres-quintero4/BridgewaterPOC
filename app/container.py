@@ -4,9 +4,11 @@ import uuid
 from datetime import UTC, datetime
 
 from google import genai
+from openai import AsyncOpenAI
 from redis.asyncio import Redis
 
 from app.document.application.get_document import GetDocument
+from app.document.application.ports import DocumentParser
 from app.document.application.process_document import ProcessDocument
 from app.document.application.process_job import ProcessJob
 from app.document.application.upload_documents import UploadDocuments
@@ -19,9 +21,15 @@ from app.document.infrastructure.redis_repository import RedisDocumentRepository
 from app.document.presentation.api import ApiDeps
 from app.llm.application.summarize_text import SummarizeText
 from app.llm.infrastructure.gemini_client import GeminiLlmClient
+from app.llm.infrastructure.openai_client import OpenAiLlmClient
 from app.shared.settings import Settings
 
-SUPPORTED_PARSERS = {"pypdf", "gemini"}
+
+def enabled_parsers(settings: Settings) -> set[str]:
+    parsers = {"pypdf", "gemini"}
+    if settings.openai_api_key:
+        parsers.add("openai")
+    return parsers
 
 
 def _now() -> datetime:
@@ -37,7 +45,7 @@ def build_api_deps(settings: Settings, redis: Redis) -> ApiDeps:
         RedisDocumentRepository(redis, settings.result_ttl_seconds),
         RedisPdfStore(redis, settings.result_ttl_seconds),
         RedisStreamsJobQueue(redis, consumer="api"),
-        parsers=SUPPORTED_PARSERS,
+        parsers=enabled_parsers(settings),
         max_bytes=settings.max_upload_bytes,
         now=_now,
         new_id=_new_id,
@@ -66,12 +74,21 @@ def build_worker(
         timeout_seconds=settings.gemini_timeout_seconds,
         max_concurrency=settings.ai_max_concurrency,
     )
+    parsers: dict[str, DocumentParser] = {"pypdf": PyPdfParser(), "gemini": LlmPdfParser(llm)}
+    if settings.openai_api_key:
+        openai_llm = OpenAiLlmClient(
+            AsyncOpenAI(api_key=settings.openai_api_key),
+            model=settings.openai_model,
+            timeout_seconds=settings.openai_timeout_seconds,
+            max_concurrency=settings.ai_max_concurrency,
+        )
+        parsers["openai"] = LlmPdfParser(openai_llm)
     repository = RedisDocumentRepository(redis, settings.result_ttl_seconds)
     queue = RedisStreamsJobQueue(redis, consumer=consumer)
     process = ProcessDocument(
         repository,
         RedisPdfStore(redis, settings.result_ttl_seconds),
-        parsers={"pypdf": PyPdfParser(), "gemini": LlmPdfParser(llm)},
+        parsers=parsers,
         summarizer=SummarizeText(llm, settings.summary_max_chars),
         now=_now,
     )

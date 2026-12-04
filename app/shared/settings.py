@@ -9,6 +9,10 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.1-flash-lite"
     gemini_timeout_seconds: float = 90
+    # Optional second parser provider; the "openai" parser is enabled only when a key is set.
+    openai_api_key: str = ""
+    openai_model: str = "gpt-5-mini"
+    openai_timeout_seconds: float = 90
     ai_max_concurrency: int = 4
     summary_max_chars: int = 200_000
 

@@ -9,7 +9,7 @@ Client -> FastAPI -> Redis (PDF bytes + status) + Redis Stream -> Worker(s) -> R
 Architecture: Clean Architecture by bounded context (`app/document`, `app/llm`); see `docs/decisions/0001-clean-architecture-by-bounded-context.md`.
 
 ## Configuration
-Copy `.env.example` to `.env` and set `GEMINI_API_KEY`. Other settings and defaults are in `app/shared/settings.py`.
+Copy `.env.example` to `.env` and set `GEMINI_API_KEY`. Optionally set `OPENAI_API_KEY` to enable the `openai` parser (GPT-5 Mini, `OPENAI_MODEL`). Other settings and defaults are in `app/shared/settings.py`.
 
 ## Run with Docker Compose
 ```
@@ -23,7 +23,7 @@ curl -F "files=@a.pdf" -F "files=@b.pdf" -F "parser=pypdf" http://localhost:8000
 curl http://localhost:8000/api/v1/documents/<document_id>     # poll until status is completed or failed
 curl http://localhost:8000/health ; curl http://localhost:8000/ready
 ```
-Parsers: `pypdf` (text) and `gemini` (Markdown). Statuses: `queued` -> `processing` -> `completed` | `failed`.
+Parsers: `pypdf` (text), `gemini` (Markdown) and `openai` (Markdown, only when `OPENAI_API_KEY` is set; otherwise rejected with 400). Summaries always use Gemini. Statuses: `queued` -> `processing` -> `completed` | `failed`.
 
 ## Develop (Python 3.12+)
 ```
@@ -42,6 +42,7 @@ uv venv --python 3.12 && uv pip install -e ".[dev]"
 - No heartbeat: a job that outlives `CLAIM_IDLE_MS` despite the timeout (for example a stalled event loop) could be processed twice, and writes are not conditional on status.
 - Upload is not atomic: if Redis fails midway through a multi-file request, earlier files stay queued and the client gets a 500 without their ids.
 - A Redis error while acknowledging a job aborts that polling step; the remaining jobs are retried after `CLAIM_IDLE_MS`.
-- Not implemented: GPT-5 Mini parser, frontend, Kubernetes manifests.
+- Not implemented: frontend, Kubernetes manifests.
+- The `openai` parser is covered by unit tests with a fake SDK; it has not been run against the real OpenAI API.
 - Verified on Docker Compose with a real Gemini key and real Redis: a 2-page PDF reached `completed` with pages and a summary through both the `pypdf` and `gemini` parsers. GitHub Actions (lint, types, tests, image build and push to GHCR) passes on `main`.
 - Summaries are LLM output and can include details absent from the source (one summary named a skill the document does not list).
