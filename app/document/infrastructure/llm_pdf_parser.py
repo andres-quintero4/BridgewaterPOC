@@ -14,7 +14,7 @@ _PROMPT = (
 _MARKER = re.compile(r"^<<<PAGE (\d+)>>>[ \t]*$", re.MULTILINE)
 
 
-class GeminiPdfParser:
+class LlmPdfParser:
     def __init__(self, llm: LlmClient) -> None:
         self._llm = llm
 

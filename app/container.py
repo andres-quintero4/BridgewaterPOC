@@ -11,7 +11,7 @@ from app.document.application.process_document import ProcessDocument
 from app.document.application.process_job import ProcessJob
 from app.document.application.upload_documents import UploadDocuments
 from app.document.application.worker_loop import WorkerLoop
-from app.document.infrastructure.gemini_parser import GeminiPdfParser
+from app.document.infrastructure.llm_pdf_parser import LlmPdfParser
 from app.document.infrastructure.pypdf_parser import PyPdfParser
 from app.document.infrastructure.redis_job_queue import RedisStreamsJobQueue
 from app.document.infrastructure.redis_pdf_store import RedisPdfStore
@@ -71,7 +71,7 @@ def build_worker(
     process = ProcessDocument(
         repository,
         RedisPdfStore(redis, settings.result_ttl_seconds),
-        parsers={"pypdf": PyPdfParser(), "gemini": GeminiPdfParser(llm)},
+        parsers={"pypdf": PyPdfParser(), "gemini": LlmPdfParser(llm)},
         summarizer=SummarizeText(llm, settings.summary_max_chars),
         now=_now,
     )

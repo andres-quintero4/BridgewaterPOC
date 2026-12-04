@@ -10,7 +10,7 @@ from app.document.application.process_document import ProcessDocument
 from app.document.application.process_job import ProcessJob
 from app.document.application.upload_documents import UploadDocuments
 from app.document.application.worker_loop import WorkerLoop
-from app.document.infrastructure.gemini_parser import GeminiPdfParser
+from app.document.infrastructure.llm_pdf_parser import LlmPdfParser
 from app.document.infrastructure.pypdf_parser import PyPdfParser
 from app.document.infrastructure.redis_job_queue import RedisStreamsJobQueue
 from app.document.infrastructure.redis_pdf_store import RedisPdfStore
@@ -53,7 +53,7 @@ class System:
         process = ProcessDocument(
             repo,
             store,
-            {"pypdf": PyPdfParser(), "gemini": GeminiPdfParser(llm)},
+            {"pypdf": PyPdfParser(), "gemini": LlmPdfParser(llm)},
             SummarizeText(llm, 10_000),
             clock,
         )
@@ -90,7 +90,7 @@ async def test_pypdf_document_is_processed_and_retrievable() -> None:
     assert body["completed_at"] is not None and body["error"] is None
 
 
-async def test_gemini_parser_produces_markdown_pages() -> None:
+async def test_llm_pdf_parser_produces_markdown_pages() -> None:
     system = await System().start()
     r = await system.api.post(
         "/api/v1/documents", files=[pdf_part(["x"])], data={"parser": "gemini"}
