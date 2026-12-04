@@ -25,6 +25,18 @@ curl http://localhost:8000/health ; curl http://localhost:8000/ready
 ```
 Parsers: `pypdf` (text), `gemini` (Markdown) and `openai` (Markdown, only when `OPENAI_API_KEY` is set; otherwise rejected with 400). Summaries always use Gemini. Statuses: `queued` -> `processing` -> `completed` | `failed`.
 
+## Kubernetes
+Plain manifests in `k8s/` (namespace `docproc`: Redis, 2 API pods, 2 worker pods, ConfigMap). The image is the one CI pushes to GHCR; edit `k8s/kustomization.yaml` if your registry path differs.
+```
+kubectl apply -f k8s/namespace.yaml
+kubectl -n docproc create secret generic docproc-secrets \
+  --from-literal=GEMINI_API_KEY=... [--from-literal=OPENAI_API_KEY=...]
+kubectl apply -k k8s
+kubectl -n docproc port-forward svc/api 8000:80
+kubectl -n docproc scale deployment/worker --replicas=5
+```
+If the GHCR package is private, add an `imagePullSecret`. Redis has no persistent volume (data is lost on restart); use a managed Redis or a StatefulSet for production. There is no Ingress.
+
 ## Frontend (React + Vite + TypeScript, Node 20+)
 ```
 docker compose up --build             # API on :8000
@@ -50,7 +62,8 @@ uv venv --python 3.12 && uv pip install -e ".[dev]"
 - No heartbeat: a job that outlives `CLAIM_IDLE_MS` despite the timeout (for example a stalled event loop) could be processed twice, and writes are not conditional on status.
 - Upload is not atomic: if Redis fails midway through a multi-file request, earlier files stay queued and the client gets a 500 without their ids.
 - A Redis error while acknowledging a job aborts that polling step; the remaining jobs are retried after `CLAIM_IDLE_MS`.
-- Not implemented: Kubernetes manifests, a Docker service for the frontend.
+- Not implemented: a Docker service for the frontend, an Ingress and Redis persistence in Kubernetes.
+- The Kubernetes manifests are checked by tests, `kubectl kustomize` and a client dry-run only; they have not been applied to a real cluster.
 - The frontend has unit and component tests but has not been checked in a browser at phone, tablet and desktop widths.
 - Verified on Docker Compose with a real Gemini key and real Redis: a 2-page PDF reached `completed` with pages and a summary through the `pypdf`, `gemini` and `openai` parsers. GitHub Actions (lint, types, tests, image build and push to GHCR) passes on `main`.
 - Summaries are LLM output and can include details absent from the source (one summary named a skill the document does not list).
