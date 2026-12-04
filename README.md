@@ -1,0 +1,47 @@
+# Async Document Processing Platform
+
+Upload PDFs through an HTTP API; workers parse them (PyPDF or Gemini), summarize each document with Gemini, and store results in Redis for polling.
+
+```
+Client -> FastAPI -> Redis (PDF bytes + status) + Redis Stream -> Worker(s) -> Redis (pages, summary)
+```
+
+Architecture: Clean Architecture by bounded context (`app/document`, `app/llm`); see `docs/decisions/0001-clean-architecture-by-bounded-context.md`.
+
+## Configuration
+Copy `.env.example` to `.env` and set `GEMINI_API_KEY`. Other settings and defaults are in `app/shared/settings.py`.
+
+## Run with Docker Compose
+```
+docker compose up --build            # redis, api (:8000), worker
+docker compose up --scale worker=3   # more workers
+```
+
+## Use it
+```
+curl -F "files=@a.pdf" -F "files=@b.pdf" -F "parser=pypdf" http://localhost:8000/api/v1/documents
+curl http://localhost:8000/api/v1/documents/<document_id>     # poll until status is completed or failed
+curl http://localhost:8000/health ; curl http://localhost:8000/ready
+```
+Parsers: `pypdf` (text) and `gemini` (Markdown). Statuses: `queued` -> `processing` -> `completed` | `failed`.
+
+## Develop (Python 3.12+)
+```
+uv venv --python 3.12 && uv pip install -e ".[dev]"
+.venv/bin/pytest          # unit, integration and end-to-end tests (no Redis or network needed)
+.venv/bin/ruff check . && .venv/bin/mypy app
+```
+
+## Behavior worth knowing
+- PDFs are stored in Redis (no shared volume), capped at `MAX_UPLOAD_MB`, and expire with results after `RESULT_TTL_SECONDS`.
+- Delivery is at-least-once. Permanent errors (unreadable PDF, unsupported parser) fail immediately. Transient errors are retried up to `MAX_ATTEMPTS` times, then marked `failed`. A job left unacknowledged by a crashed worker is taken over after `CLAIM_IDLE_MS`, and a job redelivered more than `MAX_ATTEMPTS` times is failed without running (so a PDF that kills workers cannot loop forever).
+- Each job is capped at `JOB_TIMEOUT_SECONDS`. Settings validation requires `CLAIM_IDLE_MS` to exceed it, so a healthy worker's job is not taken over.
+- The whole request body is capped at `MAX_FILES_PER_REQUEST x MAX_UPLOAD_MB` plus 1 MiB and rejected with 413 before parsing. Still put a reverse-proxy limit in front in production.
+
+## Known limitations
+- No heartbeat: a job that outlives `CLAIM_IDLE_MS` despite the timeout (for example a stalled event loop) could be processed twice, and writes are not conditional on status.
+- Upload is not atomic: if Redis fails midway through a multi-file request, earlier files stay queued and the client gets a 500 without their ids.
+- A Redis error while acknowledging a job aborts that polling step; the remaining jobs are retried after `CLAIM_IDLE_MS`.
+- Not implemented: GPT-5 Mini parser, frontend, Kubernetes manifests.
+- Verified on Docker Compose with a real Gemini key and real Redis: a 2-page PDF reached `completed` with pages and a summary through both the `pypdf` and `gemini` parsers. The GitHub Actions run is not yet confirmed.
+- Summaries are LLM output and can include details absent from the source (one summary named a skill the document does not list).
