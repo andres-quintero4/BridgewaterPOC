@@ -43,6 +43,5 @@ uv venv --python 3.12 && uv pip install -e ".[dev]"
 - Upload is not atomic: if Redis fails midway through a multi-file request, earlier files stay queued and the client gets a 500 without their ids.
 - A Redis error while acknowledging a job aborts that polling step; the remaining jobs are retried after `CLAIM_IDLE_MS`.
 - Not implemented: frontend, Kubernetes manifests.
-- The `openai` parser is covered by unit tests with a fake SDK; it has not been run against the real OpenAI API.
-- Verified on Docker Compose with a real Gemini key and real Redis: a 2-page PDF reached `completed` with pages and a summary through both the `pypdf` and `gemini` parsers. GitHub Actions (lint, types, tests, image build and push to GHCR) passes on `main`.
+- Verified on Docker Compose with a real Gemini key and real Redis: a 2-page PDF reached `completed` with pages and a summary through the `pypdf`, `gemini` and `openai` parsers. GitHub Actions (lint, types, tests, image build and push to GHCR) passes on `main`.
 - Summaries are LLM output and can include details absent from the source (one summary named a skill the document does not list).
